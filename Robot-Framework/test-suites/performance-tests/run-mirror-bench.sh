@@ -511,6 +511,18 @@ fi
 
 # ----------------------------------------------------------------- run
 
+# The bench runs on the device; stamp its phase changes with the runner's clock.
+log_phases() {
+  local line
+  while IFS= read -r line; do
+    printf '%s\n' "$line"
+    case "$line" in
+    *"Mirror ON..."*) echo "$(date -u '+%F %T'),on" >>"$OUT/phases.csv" ;;
+    *"Mirror OFF..."*) echo "$(date -u '+%F %T'),off" >>"$OUT/phases.csv" ;;
+    esac
+  done
+}
+
 BENCH_ARGS=()
 [ -n "$IFACE" ] && BENCH_ARGS+=(--iface "$IFACE")
 [ -n "$WINDOW" ] && BENCH_ARGS+=(--window "$WINDOW")
@@ -584,6 +596,7 @@ mkdir -p "$OUT"
   echo "bench_args:  $QUOTED"
 } >"$OUT/manifest.txt"
 
+echo "time,phase" >"$OUT/phases.csv"
 MIRROR_TOUCHED=1
 [ -z "$LOAD_MARKER" ] || {
   mkdir -p "$(dirname "$LOAD_MARKER")"
@@ -598,7 +611,7 @@ BENCH_TIMEOUT_PID=""
 ) &
 BENCH_TIMEOUT_PID=$!
 set +e
-run_remote "$REMOTE_CMD" 2>&1 | tee "$OUT/output.txt"
+run_remote "$REMOTE_CMD" 2>&1 | tee "$OUT/output.txt" | log_phases
 RC=${PIPESTATUS[0]}
 set -e
 if [ -n "$BENCH_TIMEOUT_PID" ]; then

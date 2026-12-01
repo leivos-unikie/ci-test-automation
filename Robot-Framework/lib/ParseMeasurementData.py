@@ -5,7 +5,10 @@ import pandas as pd
 import logging
 import matplotlib.pyplot as plt
 import csv
+import math
 import os
+import statistics
+from datetime import datetime, timedelta
 
 from performance_data.plotting_helpers import draw_vertical_event_lines
 
@@ -129,6 +132,38 @@ class ParseMeasurementData:
         data = pd.read_csv(self.csv_dir + csv_file)
         mean_value = data['power'].mean()
         return mean_value
+
+    @staticmethod
+    def read_mirror_phases(phase_log):
+        with open(phase_log, newline='') as csvfile:
+            return [(row['time'], row['phase']) for row in csv.DictReader(csvfile)]
+
+    def mirror_pair_windows(self, phase_log, iterations, warmup_pairs, window, settle):
+        phases = self.read_mirror_phases(phase_log)
+        names = [phase for _, phase in phases]
+        if names != ['on', 'off'] * int(iterations):
+            raise ValueError(f"Expected {iterations} mirror on/off pairs in {phase_log}, got: {names}")
+
+        def measured(start):
+            start = datetime.fromisoformat(start)
+            return [str(start + timedelta(seconds=int(offset))) for offset in (settle, window)]
+
+        windows = [measured(start) for start, _ in phases]
+        return list(zip(windows[::2], windows[1::2]))[int(warmup_pairs):]
+
+    @staticmethod
+    def summarize_mirror_pairs(on_powers, off_powers):
+        on_powers = [float(power) for power in on_powers]
+        off_powers = [float(power) for power in off_powers]
+        if not all(math.isfinite(power) for power in on_powers + off_powers):
+            raise ValueError(f"Power samples missing for some windows: on {on_powers}, off {off_powers}")
+        deltas = [on - off for on, off in zip(on_powers, off_powers)]
+        return {
+            'on': round(statistics.mean(on_powers), 1),
+            'off': round(statistics.mean(off_powers), 1),
+            'delta': round(statistics.median(deltas), 1),
+            'stddev': round(statistics.stdev(deltas), 1),
+        }
 
     def generate_param_graph(
         self,

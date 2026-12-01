@@ -18,12 +18,19 @@ Suite Setup         Run Keywords    Check Network Power Iperf Server Variables
 
 
 *** Variables ***
-${MIRROR_BENCH_WINDOW}           90
-${MIRROR_BENCH_TIMEOUT}          300
-${IPERF_SERVER_TIMEOUT}          420
-${POWER_LOG_TIMEOUT}             540
+${IDLE_WINDOW}                   90
+${MIRROR_BENCH_WINDOW}           30
+${MIRROR_BENCH_TIMEOUT}          640
+${IPERF_SERVER_TIMEOUT}          800
+${POWER_LOG_TIMEOUT}             900
 
-${MIRROR_BENCH_ITERATIONS}       1
+${MIRROR_BENCH_ITERATIONS}       8
+# Power has been seen to step down about 110 s into the load, cause not yet known
+${MIRROR_BENCH_WARMUP_PAIRS}     2
+# Seconds skipped at the start of each phase, while ids-mirror and the load start
+${MIRROR_BENCH_SETTLE}           5
+# Spread (mW) of the per-pair differences above which the result is flagged unstable
+${MIRROR_BENCH_MAX_STDDEV}       500
 ${MIRROR_BENCH_START_ATTEMPTS}   5
 ${MIRROR_BENCH_START_INTERVAL}   5s
 ${MIRROR_BENCH_SCRIPT}           ${CURDIR}/run-mirror-bench.sh
@@ -37,7 +44,7 @@ ${IPERF_SERVER_LOCK_ACQUIRED}    ${False}
 
 *** Test Cases ***
 Measure Physical Power During Mirror Network Load
-    [Documentation]    Measure external power for 60s idle, mirroring ON, mirroring OFF, and idle after.
+    [Documentation]    Measure external power during idle, alternating mirroring ON/OFF pairs, and idle after.
     [Tags]             network-load-power  lab-only
     [Setup]            Run Keywords    Require Power Measurement Agent
     ...                AND             Prepare Network Power Iperf Server
@@ -45,18 +52,13 @@ Measure Physical Power During Mirror Network Load
     Start Required Power Measurement    ${BUILD_ID}-mirror-network-load    timeout=${POWER_LOG_TIMEOUT}
 
     Set timestamp       physical_idle_start
-    Wait                ${MIRROR_BENCH_WINDOW}
+    Wait                ${IDLE_WINDOW}
     Set timestamp       physical_idle_end
 
-    Run Mirror Bench And Measure Load Window
-    ...    physical_mirroring_on_start
-    ...    physical_mirroring_on_end
-    ...    physical_mirroring_off_start
-    ...    physical_mirroring_off_end
-    ...    physical_mirror_bench_end
+    ${phase_log}        Run Mirror Bench
 
     Set timestamp       physical_idle_after_start
-    Wait                ${MIRROR_BENCH_WINDOW}
+    Wait                ${IDLE_WINDOW}
     Set timestamp       physical_idle_after_end
 
     Get power record    ${BUILD_ID}-mirror-network-load.csv
@@ -64,26 +66,17 @@ Measure Physical Power During Mirror Network Load
     ...                 ${BUILD_ID}-mirror-network-load
     ...                 ${physical_idle_start}
     ...                 ${physical_idle_end}
-    ${mirroring_on_power}    Calculate average power over interval
-    ...                 ${BUILD_ID}-mirror-network-load
-    ...                 ${physical_mirroring_on_start}
-    ...                 ${physical_mirroring_on_end}
-    ${mirroring_off_power}    Calculate average power over interval
-    ...                 ${BUILD_ID}-mirror-network-load
-    ...                 ${physical_mirroring_off_start}
-    ...                 ${physical_mirroring_off_end}
     ${idle_after_power}    Calculate average power over interval
     ...                 ${BUILD_ID}-mirror-network-load
     ...                 ${physical_idle_after_start}
     ...                 ${physical_idle_after_end}
     &{plot_events}      Create Dictionary
     Set To Dictionary   ${plot_events}    ${physical_idle_start}              Idle
-    Set To Dictionary   ${plot_events}    ${physical_mirroring_on_start}      Iperf mirroring on
-    Set To Dictionary   ${plot_events}    ${physical_mirroring_off_start}     Iperf mirroring off
+    Add Mirror Phases To Plot Events    ${plot_events}    ${phase_log}
     Set To Dictionary   ${plot_events}    ${physical_idle_after_start}        Idle
     Log                 Physical idle before average power: ${idle_before_power} mW    console=True
-    Log                 Physical iperf mirroring on average power: ${mirroring_on_power} mW    console=True
-    Log                 Physical iperf mirroring off average power: ${mirroring_off_power} mW    console=True
+    Log Mirror Power    Physical    ${phase_log}    Calculate average power over interval
+    ...                 ${BUILD_ID}-mirror-network-load
     Log                 Physical idle after average power: ${idle_after_power} mW    console=True
     Generate power plot
     ...    ${BUILD_ID}-mirror-network-load
@@ -92,7 +85,7 @@ Measure Physical Power During Mirror Network Load
     [Teardown]         Physical Power Test Teardown
 
 Measure BAT0 Power During Mirror Network Load
-    [Documentation]    Measure BAT0-reported power for 60s idle and 60s during mirror benchmark network load.
+    [Documentation]    Measure BAT0-reported power during idle and alternating mirroring ON/OFF pairs.
     ...                This test case if meant for local reference measurement only when external power measurement
     ...                equipment is not available.
     ...                To be run on battery, charger unplugged (otherwise bat0 does not represent power consumption)
@@ -104,39 +97,26 @@ Measure BAT0 Power During Mirror Network Load
     Start BAT0 power logging    timeout=${POWER_LOG_TIMEOUT}    overwrite=true
 
     Set timestamp       bat0_idle_start
-    Wait                ${MIRROR_BENCH_WINDOW}
+    Wait                ${IDLE_WINDOW}
     Set timestamp       bat0_idle_end
 
-    Run Mirror Bench And Measure Load Window
-    ...    bat0_mirroring_on_start
-    ...    bat0_mirroring_on_end
-    ...    bat0_mirroring_off_start
-    ...    bat0_mirroring_off_end
-    ...    bat0_mirror_bench_end
+    ${phase_log}        Run Mirror Bench
 
     Set timestamp       bat0_idle_after_start
-    Wait                ${MIRROR_BENCH_WINDOW}
+    Wait                ${IDLE_WINDOW}
     Set timestamp       bat0_idle_after_end
 
     &{plot_events}      Create Dictionary
     Set To Dictionary   ${plot_events}    ${bat0_idle_start}              Idle
-    Set To Dictionary   ${plot_events}    ${bat0_mirroring_on_start}      Iperf mirroring on
-    Set To Dictionary   ${plot_events}    ${bat0_mirroring_off_start}     Iperf mirroring off
+    Add Mirror Phases To Plot Events    ${plot_events}    ${phase_log}
     Set To Dictionary   ${plot_events}    ${bat0_idle_after_start}        Idle
     Plot BAT0 power log    ${plot_events}
     ${idle_before_power}      Calculate BAT0 average power over interval    ${bat0_idle_start}    ${bat0_idle_end}
-    ${mirroring_on_power}     Calculate BAT0 average power over interval
-    ...                       ${bat0_mirroring_on_start}
-    ...                       ${bat0_mirroring_on_end}
-    ${mirroring_off_power}    Calculate BAT0 average power over interval
-    ...                       ${bat0_mirroring_off_start}
-    ...                       ${bat0_mirroring_off_end}
     ${idle_after_power}       Calculate BAT0 average power over interval
     ...                       ${bat0_idle_after_start}
     ...                       ${bat0_idle_after_end}
     Log                       BAT0 idle before average power: ${idle_before_power} mW    console=True
-    Log                       BAT0 iperf mirroring on average power: ${mirroring_on_power} mW    console=True
-    Log                       BAT0 iperf mirroring off average power: ${mirroring_off_power} mW    console=True
+    Log Mirror Power          BAT0    ${phase_log}    Calculate BAT0 average power over interval
     Log                       BAT0 idle after average power: ${idle_after_power} mW    console=True
     [Teardown]         BAT0 Power Test Teardown
 
@@ -147,10 +127,12 @@ Multiply Test Timing Variables
     IF  ${multiplier} == 1
         RETURN
     END
+    ${idle_window}              Evaluate    int(${IDLE_WINDOW} * ${multiplier})
     ${mirror_bench_window}      Evaluate    int(${MIRROR_BENCH_WINDOW} * ${multiplier})
     ${mirror_bench_timeout}     Evaluate    int(${MIRROR_BENCH_TIMEOUT} * ${multiplier})
     ${iperf_server_timeout}     Evaluate    int(${IPERF_SERVER_TIMEOUT} * ${multiplier})
     ${power_log_timeout}        Evaluate    int(${POWER_LOG_TIMEOUT} * ${multiplier})
+    Set Test Variable    ${IDLE_WINDOW}              ${idle_window}
     Set Test Variable    ${MIRROR_BENCH_WINDOW}      ${mirror_bench_window}
     Set Test Variable    ${MIRROR_BENCH_TIMEOUT}     ${mirror_bench_timeout}
     Set Test Variable    ${IPERF_SERVER_TIMEOUT}     ${iperf_server_timeout}
@@ -175,13 +157,8 @@ Require BAT0 Discharging
         SKIP    BAT0 status is ${battery_status}; run this test without charger connected.
     END
 
-Run Mirror Bench And Measure Load Window
-    [Arguments]
-    ...    ${mirroring_on_start_timestamp}
-    ...    ${mirroring_on_end_timestamp}
-    ...    ${mirroring_off_start_timestamp}
-    ...    ${mirroring_off_end_timestamp}
-    ...    ${bench_end_timestamp}=${EMPTY}
+Run Mirror Bench
+    [Documentation]    Run the mirror benchmark and return the path of its phase log.
     ${safe_test_name}     Replace String    ${TEST NAME}    ${SPACE}    _
     ${bench_dir}         Set Variable       ${OUTPUT_DIR}/mirror-bench/${safe_test_name}
     ${marker}            Set Variable       ${bench_dir}/load-start.marker
@@ -216,20 +193,43 @@ Run Mirror Bench And Measure Load Window
         Set Log Level    ${previous_log_level}
     END
     Wait For Mirror Bench Load Marker    ${marker}    ${process_log}
-    Set timestamp         ${mirroring_on_start_timestamp}
-    Wait                  ${MIRROR_BENCH_WINDOW}
-    Set timestamp         ${mirroring_on_end_timestamp}
-    Set timestamp         ${mirroring_off_start_timestamp}
-    Wait                  ${MIRROR_BENCH_WINDOW}
-    Set timestamp         ${mirroring_off_end_timestamp}
     ${result}             Wait For Process
     ...                   mirror-bench
     ...                   timeout=${MIRROR_BENCH_TIMEOUT}
     ...                   on_timeout=terminate
-    IF  '${bench_end_timestamp}' != '${EMPTY}'
-        Set timestamp     ${bench_end_timestamp}
-    END
     Fail If Mirror Bench Failed    ${result.rc}    ${process_log}
+    RETURN                ${bench_dir}/phases.csv
+
+Add Mirror Phases To Plot Events
+    [Arguments]    ${plot_events}    ${phase_log}
+    ${phases}      Read Mirror Phases    ${phase_log}
+    FOR    ${phase}    IN    @{phases}
+        Set To Dictionary    ${plot_events}    ${phase}[0]    Iperf mirroring ${phase}[1]
+    END
+
+Log Mirror Power
+    [Documentation]    Log mean power of the mirroring ON and OFF windows and the median of the per-pair differences.
+    ...                ${average_keyword} gets the given arguments followed by the window start and end time.
+    [Arguments]    ${source}    ${phase_log}    ${average_keyword}    @{args}
+    ${pairs}       Mirror Pair Windows    ${phase_log}    ${MIRROR_BENCH_ITERATIONS}    ${MIRROR_BENCH_WARMUP_PAIRS}
+    ...            ${MIRROR_BENCH_WINDOW}    ${MIRROR_BENCH_SETTLE}
+    @{on_powers}     Create List
+    @{off_powers}    Create List
+    FOR    ${pair}    IN    @{pairs}
+        ${on_power}       Run Keyword    ${average_keyword}    @{args}    @{pair}[0]
+        ${off_power}      Run Keyword    ${average_keyword}    @{args}    @{pair}[1]
+        Append To List    ${on_powers}     ${on_power}
+        Append To List    ${off_powers}    ${off_power}
+        Log    ${source} pair from ${pair}[0][0]: on ${on_power} mW, off ${off_power} mW    console=True
+    END
+    ${summary}    Summarize Mirror Pairs    ${on_powers}    ${off_powers}
+    Log    ${source} iperf mirroring on average power: ${summary}[on] mW    console=True
+    Log    ${source} iperf mirroring off average power: ${summary}[off] mW    console=True
+    Log    ${source} iperf mirroring median on-off difference: ${summary}[delta] mW, stddev ${summary}[stddev] mW
+    ...    console=True
+    IF  ${summary}[stddev] > ${MIRROR_BENCH_MAX_STDDEV}
+        Log    ${source} mirroring power result is unstable: stddev ${summary}[stddev] mW    level=WARN
+    END
 
 Fail If Mirror Bench Failed
     [Arguments]    ${return_code}    ${process_log}
