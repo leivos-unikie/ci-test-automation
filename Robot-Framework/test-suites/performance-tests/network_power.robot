@@ -133,8 +133,8 @@ Measure Network Power
     Set timestamp    network_idle_start    exclude_millis=no
     Wait    ${MIRROR_BENCH_WINDOW}
     Set timestamp    network_idle_end    exclude_millis=no
-    ${on_start}    ${on_end}    Run Network Power Load Phase    on    active
     ${off_start}    ${off_end}    Run Network Power Load Phase    off    inactive
+    ${on_start}    ${on_end}    Run Network Power Load Phase    on    active
     Set Test Variable    ${network_mirroring_on_start}    ${on_start}
     Set Test Variable    ${network_mirroring_on_end}    ${on_end}
     Set Test Variable    ${network_mirroring_off_start}    ${off_start}
@@ -156,8 +156,8 @@ Measure Network Power
     END
     Plot Network Power Results    ${events}
     Log Network Power Average    Idle before    ${network_idle_start}    ${network_idle_end}
-    Log Network Power Average    Mirroring ON    ${on_start}    ${on_end}
     Log Network Power Average    Mirroring OFF    ${off_start}    ${off_end}
+    Log Network Power Average    Mirroring ON    ${on_start}    ${on_end}
     Log Network Power Average    Idle after    ${network_idle_after_start}    ${network_idle_after_end}
 
 Log Network Power Average

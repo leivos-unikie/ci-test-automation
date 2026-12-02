@@ -163,13 +163,14 @@ class NetworkPowerMeasurements:
     def validate_network_power_timeline(self, idle_start, idle_end, idle_after_start, idle_after_end):
         if set(self.phases) != {"on", "off"}:
             raise ValueError("Missing validated mirroring ON/OFF measurements")
-        on, off = self.phases["on"], self.phases["off"]
+        phases = sorted(self.phases.items(), key=lambda item: item[1]["command_start"])
+        first, last = phases[0][1], phases[-1][1]
         originals = [idle_start, idle_end, idle_after_start, idle_after_end]
         idle_start, idle_end, idle_after_start, idle_after_end = map(self._epoch, originals)
-        corrected = [idle_start, min(idle_end, on["command_start"]),
-                     max(idle_after_start, off["command_end"]), idle_after_end]
-        windows = [(corrected[0], corrected[1]), (on["start"], on["end"]),
-                   (off["start"], off["end"]), (corrected[2], corrected[3])]
+        corrected = [idle_start, min(idle_end, first["command_start"]),
+                     max(idle_after_start, last["command_end"]), idle_after_end]
+        windows = [(corrected[0], corrected[1]),
+                   *((phase["start"], phase["end"]) for _, phase in phases), (corrected[2], corrected[3])]
         if any(end <= start for start, end in windows):
             raise ValueError("No usable idle or iperf3 measurement interval remains after adjusting labels")
         if any(right[0] < left[1] for left, right in zip(windows, windows[1:])):
@@ -181,8 +182,8 @@ class NetworkPowerMeasurements:
         corrected = [self._timestamp(time) for time in corrected]
         events = {}
         load_name = "Iperf" if self.loads == ["iperf"] else "Load"
-        for index, ((start, end), label) in enumerate(zip(windows, ("Idle", f"{load_name} mirroring on",
-                                                                  f"{load_name} mirroring off", "Idle"))):
+        labels = ["Idle", *(f"{load_name} mirroring {name}" for name, _ in phases), "Idle"]
+        for index, ((start, end), label) in enumerate(zip(windows, labels)):
             events[self._timestamp(start)] = label
             if index == len(windows) - 1:
                 events[self._timestamp(end)] = "End"
@@ -239,7 +240,8 @@ class NetworkPowerMeasurements:
             plot_events.extend((timestamp, label) for timestamp, label in events.items()
                                if label.startswith(("Iperf mirroring", "Load mirroring")))
             stopped = "Iperf stopped" if self.loads == ["iperf"] else "Load stopped"
-            plot_events.append((self._timestamp(self.phases["off"]["command_end"]), stopped))
+            load_end = max(data["command_end"] for data in self.phases.values())
+            plot_events.append((self._timestamp(load_end), stopped))
             for timestamp, label in plot_events:
                 moment = datetime.fromtimestamp(self._epoch(timestamp), timezone.utc)
                 for panel in axes:
