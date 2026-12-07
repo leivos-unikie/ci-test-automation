@@ -18,7 +18,7 @@ Resource            ../../resources/measurement_keywords.resource
 Resource            ../../resources/ssh_keywords.resource
 
 # TEMPORARY: Remove the measurement-agent IP override once the Orin agent config is deployed via ghaf-infra.
-Suite Setup         Run Keywords    Set Suite Variable    ${RPI_IP_ADDRESS}    172.18.9.9
+Suite Setup         Run Keywords    Set Suite Variable    ${RPI_IP_ADDRESS}    172.18.16.38
 ...                 AND             Check Network Power Iperf Server Variables
 ...                 AND             Ensure balanced power profile
 ...                 AND             Prepare Ghaf Benchmark Checkout
@@ -27,7 +27,7 @@ Test Teardown       Network Power Test Teardown
 
 
 *** Variables ***
-${TEST_NATIVE_ETH_INTERFACE}      ${True}
+${TEST_NATIVE_ETH_INTERFACE}      ${False}
 ${GHAF_REPO_PATH}                 ${EMPTY}
 ${GHAF_REPO_URL}                  https://github.com/enesoztrk/ghaf.git
 ${GHAF_REPO_BRANCH}               feat/ids-vm
